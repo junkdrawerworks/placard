@@ -44,6 +44,7 @@ GitHub Pages serves it from `main`, `/ (root)`, at its own address (`CNAME`).
 - `js/app.js`: tenant pages and owner tools.
 - `js/starter.js`: the usual list of systems, the sample house, and the text helpers.
 - `js/config.js`: the ledger's public address, so tenants' phones can read it.
+- `js/attention.js`: what Switchboard's front page says about Placard (Needs a look, Find anything, Check a tag's names), from starter.js's own rules. Switchboard imports it from this address, so keep its exports (COLLS, look, things, tags) and `test/attention.test.mjs` passing; it stays out of `sw.js` on purpose.
 - `dispatch/placard_slip.py`: the rental lines for the Dispatch slip (Python 3, nothing to install); `test/slip.test.mjs` runs it.
 - `photos/`: the pages' photos (`sample-shutoff.jpg` is a drawing, for the sample house).
 - `js/kit/`, `css/kit.css`: the tag apps' shared kit (ledger client, Web NFC, small UI helpers).
