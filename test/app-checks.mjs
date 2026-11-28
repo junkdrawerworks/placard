@@ -1399,6 +1399,7 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await numbersChecks({ browser: ctx.browser(), base, assert });
   await ownerChecks({ browser: ctx.browser(), base, assert });
   await privacyLines({ browser: ctx.browser(), base, assert });
+  await (await import('./kit-checks.mjs')).draftChecks({ browser: ctx.browser(), base, assert, path: '#water-heater', open: ['text=Edit this page'], field: 'f-steps' });
   await forwardChecks({ browser: ctx.browser(), base, assert });
   await secondOwnerChecks({ browser: ctx.browser(), base, assert });
   await oddRecordChecks({ browser: ctx.browser(), base, assert });
