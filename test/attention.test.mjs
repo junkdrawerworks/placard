@@ -60,4 +60,7 @@ test('Check a tag: a page\'s sticker names the page; the front page\'s the manua
   assert.deepEqual([s['loop-a'], s.nowhere, s.gone], [undefined, undefined, undefined]);
   assert.deepEqual(s.house, { name: 'House manual', where: 'Front page' });
   assert.deepEqual(tags(reader({})), {}, 'no manual yet: no sticker is set up');
+  // sent on to an id that's no page but is a name every object has: not set up, as Placard says, not 'Object'
+  const odd = tags(reader({ site: [{ id: 'furnace', name: 'Furnace' }, { id: 'old-boiler', to: 'constructor' }, { id: 'old-tank', to: 'toString' }] }));
+  assert.deepEqual([odd['old-boiler'], odd['old-tank']], [undefined, undefined]);
 });

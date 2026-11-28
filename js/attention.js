@@ -49,7 +49,7 @@ export function tags(read) {
   for (const d of site.filter(sendsOn)) {
     let at = d.id;
     for (let i = 0; i < 5 && sent(at); i++) at = sent(at).to.toLowerCase();
-    if (!sent(at) && out[at]) out[d.id] = out[at];
+    if (!sent(at) && Object.hasOwn(out, at)) out[d.id] = out[at];   // never an object's own names ('constructor')
   }
   return out;
 }
