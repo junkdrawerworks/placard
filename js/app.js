@@ -365,6 +365,8 @@ function report(s) {
     field('name', 'Your name', name),
     field('contact', 'Phone or email', contact, 'So we can get back to you.'),
     h('div', { class: 'trap', 'aria-hidden': 'true' }, h('label', { for: 'f-website' }, 'Leave this empty'), trap),
+    // what a report sends, and to whom: the tag apps' privacy page says it in full
+    h('p', { class: 'muted report-privacy' }, 'It goes to the owner by email and is kept in their Google Sheet. ', h('a', { href: 'https://tag.junkdrawer.works/privacy.html#reports' }, 'Privacy')),
     msg, sms,
     h('div', { class: 'sheet-bar' }, h('span', { class: 'grow' }),
       h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, 'Cancel'), send));
@@ -670,6 +672,7 @@ function renderOwner() {
     h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ Front page')),
     h('h2', {}, 'Edit the manual'),
     tenantNotice(),
+    h('p', { class: 'muted public-note' }, 'Anyone with a sticker or the link can read every page of this manual, so keep door codes and passwords off it.'),
     h('div', { class: 'btns' },
       h('button', { type: 'button', class: 'btn', disabled: !!wait, onclick: fresh(editHouse) }, 'House and contact'),
       h('button', { type: 'button', class: 'btn ghost', disabled: !!wait, onclick: fresh(addFromStarter) }, 'Add a system'),
