@@ -365,6 +365,8 @@ function report(s) {
     field('name', 'Your name', name),
     field('contact', 'Phone or email', contact, 'So we can get back to you.'),
     h('div', { class: 'trap', 'aria-hidden': 'true' }, h('label', { for: 'f-website' }, 'Leave this empty'), trap),
+    // what a report sends, and to whom: the tag apps' privacy page says it in full
+    h('p', { class: 'muted report-privacy' }, 'It goes to the owner by email and is kept in their Google Sheet. ', h('a', { href: 'https://tag.junkdrawer.works/privacy.html#reports' }, 'Privacy')),
     msg, sms,
     h('div', { class: 'sheet-bar' }, h('span', { class: 'grow' }),
       h('button', { type: 'button', class: 'btn ghost', onclick: () => dlg.close() }, 'Cancel'), send));
@@ -482,7 +484,8 @@ async function editSystem(s) {
     if (v.every && !everyOf(v.every)) return { line: 'Every: a whole number of months, from 1 to 120.', field: 'every' };
     return refusedPage(made(v));
   };
-  const v = await sheet({ title: exists ? 'Edit ' + s.name : 'New system', danger: exists ? 'Delete' : null, check, fields: [
+  // what's typed is kept for this tab until Save or Cancel (the kit's draft), per page
+  const v = await sheet({ title: exists ? 'Edit ' + s.name : 'New system', danger: exists ? 'Delete' : null, check, draft: 'page:' + (exists ? s.id : 'new:' + (s?.id || '')), fields: [
     { name: 'name', label: 'Name', value: s?.name, required: true },
     { name: 'where', label: 'Where it is', value: s?.where, placeholder: 'Basement, left of the stairs' },
     { name: 'photo', label: 'Photo', value: s?.photo, placeholder: 'water-shutoff.jpg',
@@ -602,7 +605,7 @@ async function editHouse() {
   const hs = house(), c = hs.contact || {};
   const made = v => ({ ...hs, id: 'house', title: v.title, intro: v.intro, notes: v.notes, contact: { name: v.cname, phone: v.phone, email: v.email, note: v.cnote } });
   const check = v => !site.some(d => d.id === 'house') && !ledger.synced('site') ? STILL_LOADING : refusedPage(made(v));
-  const v = await sheet({ title: 'The house', check, fields: [
+  const v = await sheet({ title: 'The house', check, draft: 'house', fields: [
     { name: 'title', label: 'Title', value: hs.title || 'House manual' },
     { name: 'intro', label: 'Welcome line', type: 'textarea', value: hs.intro },
     { name: 'cname', label: 'Who to call', value: c.name, placeholder: 'The property manager' },
@@ -676,6 +679,7 @@ function renderOwner() {
     h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ Front page')),
     h('h2', {}, 'Edit the manual'),
     tenantNotice(),
+    h('p', { class: 'muted public-note' }, 'Anyone with a sticker or the link can read every page of this manual, so keep door codes and passwords off it.'),
     h('div', { class: 'btns' },
       h('button', { type: 'button', class: 'btn', disabled: !!wait, onclick: fresh(editHouse) }, 'House and contact'),
       h('button', { type: 'button', class: 'btn ghost', disabled: !!wait, onclick: fresh(addFromStarter) }, 'Add a system'),

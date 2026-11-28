@@ -1358,6 +1358,23 @@ export async function oddRecordChecks({ browser, base, assert }) {
   }
 }
 
+// The Edit screen says every page is public, so door codes and passwords stay off it; the report form says where a
+// report goes, with the tag apps' privacy page beside it.
+async function privacyLines({ browser, base, assert }) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  try {
+    const page = await ctx.newPage();
+    await page.goto(base + '?demo#/owner');
+    await page.waitForSelector('h2 >> text=Edit the manual');
+    assert.equal(await page.locator('.public-note').textContent(), 'Anyone with a sticker or the link can read every page of this manual, so keep door codes and passwords off it.');
+    await page.goto(base + '?demo#water-heater');
+    await page.click('text=Report a problem or log a visit');
+    await page.getByRole('dialog', { name: 'Tell the owner' }).waitFor();
+    assert.equal(await page.locator('dialog .report-privacy').textContent(), 'It goes to the owner by email and is kept in their Google Sheet. Privacy');
+    assert.equal(await page.locator('dialog .report-privacy a').getAttribute('href'), 'https://tag.junkdrawer.works/privacy.html#reports');
+  } finally { await ctx.close(); }
+}
+
 // A phone with the page resized above its on-screen keyboard (390 x 500): the Edit sheet and the report form open with
 // the focus on their title, not a field (so the keyboard waits for a tap), are named by it, and every field, focused
 // in turn, sits above the Save bar.
@@ -1437,6 +1454,8 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await copyChecks({ browser: ctx.browser(), base, assert });
   await numbersChecks({ browser: ctx.browser(), base, assert });
   await ownerChecks({ browser: ctx.browser(), base, assert });
+  await privacyLines({ browser: ctx.browser(), base, assert });
+  await (await import('./kit-checks.mjs')).draftChecks({ browser: ctx.browser(), base, assert, path: '#water-heater', open: ['text=Edit this page'], field: 'f-steps' });
   await forwardChecks({ browser: ctx.browser(), base, assert });
   await secondOwnerChecks({ browser: ctx.browser(), base, assert });
   await oddRecordChecks({ browser: ctx.browser(), base, assert });

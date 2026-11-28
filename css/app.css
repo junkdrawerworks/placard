@@ -72,3 +72,4 @@ dialog .sms { margin: 8px 0 0; }
   .manual ol.steps li::before { background: none; color: #000; border: 1.5px solid #000; line-height: 23px; left: 0; top: 3px; } } /* no backgrounds on paper: numbers in a ring */
 @media print { .qr-sheet { grid-template-columns: 1fr 1fr; gap: 4mm; grid-auto-flow: row dense; } .qr-card { width: 88mm; height: 52mm; }
   .qr-card.sos { height: 108mm; grid-row: span 2; } } /* two 88 mm cards and the gap: 180 mm of Letter's 195.6 mm; an emergency card is two cards and the gap tall */
+.report-privacy { font-size: 14px; margin: 0 0 6px; } .public-note { font-size: 15px; margin: -4px 0 12px; }
