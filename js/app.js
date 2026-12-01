@@ -196,7 +196,7 @@ function renderHome() {
   const list = systems();
   const urgent = list.filter(s => s.emergency);
   return [
-    h('div', { class: 'tape-wrap' }, h('span', { class: 'tape-cap' }, 'Welcome'), h('div', { class: 'tape' }, hs.title || 'House manual')),
+    h('div', { class: 'tape-wrap' }, h('span', { class: 'tape-cap' }, 'Welcome'), h('h2', { class: 'tape' }, hs.title || 'House manual')),
     hs.intro ? h('p', { class: 'lead' }, hs.intro) : null,
     list.length ? h('section', { class: 'sos' }, h('h2', {}, 'In an emergency'), fireLine(),
       urgent.length ? h('div', { class: 'urgent' }, urgent.map(s => h('a', { class: 'urgent-tile', href: '#' + s.id }, h('b', {}, s.name), h('span', {}, s.where || '')))) : null) : null,
@@ -244,7 +244,7 @@ function renderSystem(s) {
   const facts = s.facts.filter(([, v]) => v.trim() || owner());
   return [
     h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ ' + (hs.title || 'House manual'))),
-    h('div', { class: 'tape-wrap' }, h('span', { class: 'tape-cap' }, KINDS.find(k => k[0] === group(s))[1]), h('div', { class: 'tape' }, s.name)),
+    h('div', { class: 'tape-wrap' }, h('span', { class: 'tape-cap' }, KINDS.find(k => k[0] === group(s))[1]), h('h2', { class: 'tape' }, s.name)),
     lifeSafety(s) ? fireLine() : null,
     s.where ? h('p', { class: 'where' }, h('b', {}, 'Where: '), s.where) : null,
     photoFig(s),
@@ -699,7 +699,7 @@ function renderOwner() {
       h('button', { type: 'button', class: 'btn ghost', disabled: !!wait, onclick: importFacts }, 'Import'),
       h('button', { type: 'button', class: 'btn ghost', disabled: !!wait, onclick: saveCopy }, 'Save a copy')),
     wait ? h('p', { class: 'empty' }, wait) : null,
-    h('ul', { class: 'list' }, list.map(s => h('li', {}, h('a', { class: 'row', href: '#' + s.id },
+    h('ul', { class: 'list' }, list.map(s => h('li', {}, h('a', { class: 'row', href: '#' + s.id, 'data-key': 'page:' + s.id },
       h('span', { class: 'main' }, h('span', { class: 't' }, s.name), h('span', { class: 's' }, s.where || 'No location yet')),
       h('span', { class: 'chips' }, s.facts.some(([, v]) => !v.trim()) ? h('span', { class: 'chip warn' }, 'blank details') : null,
         isDue(s, today()) ? h('span', { class: 'chip warn due' }, 'due') : null,

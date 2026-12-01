@@ -887,6 +887,7 @@ export async function ownerChecks({ browser, base, assert }) {
     assert.match(await state(), /^Locked [A-Z][a-z]{2} \d{1,2}, \d{4}\. To send it to another page, delete this one \(Edit this page, then Delete\) and pick where its sticker goes\.$/);
     assert.equal(await page.locator('.nfc button', { hasText: /Write sticker|Lock sticker/ }).count(), 0, 'Write and Lock offered for a locked sticker');
     assert.equal(await said(), 'Locked. It will open this page for good.');
+    assert.equal(await page.evaluate(() => document.activeElement?.matches('h2.tape')), true, 'the lock\'s redraw dropped the focus to the page');
     await page.waitForFunction(() => /^(Saved|Up to date)$/.test(document.querySelector('.sync')?.textContent));
     assert.ok(L.puts.at(-1).locked, 'the lock was not saved');
     // another sticker for a locked page: once it's written the panel asks whether it replaces the one on the wall or is
@@ -1551,6 +1552,10 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await (await import('./kit-checks.mjs')).draftChecks({ browser: ctx.browser(), base, assert, path: '#water-heater', open: ['text=Edit this page'], field: 'f-steps' });
   await forwardChecks({ browser: ctx.browser(), base, assert });
   await undoChecks({ browser: ctx.browser(), base, assert });
+  // a screen reader's place: a page's name is a heading and takes the focus; Write sticker keeps it there through the save
+  await (await import('./kit-checks.mjs')).focusChecks({ browser: ctx.browser(), base, assert, row: 'a.row[href="#water-heater"]', name: 'Water heater', init: fakeNfc,
+    press: async p => { await p.locator('.nfc button', { hasText: 'Write sticker' }).focus(); await p.keyboard.press('Enter'); await p.waitForFunction(() => /^Written/.test(document.querySelector('.nfc .state')?.textContent || '')); },
+    kept: '.nfc button[data-key="nfc-write"]' });
   await secondOwnerChecks({ browser: ctx.browser(), base, assert });
   await oddRecordChecks({ browser: ctx.browser(), base, assert });
   await retryChecks({ browser: ctx.browser(), base, assert });
