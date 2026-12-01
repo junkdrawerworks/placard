@@ -38,14 +38,15 @@ ol.steps li::before { content: counter(st); position: absolute; left: 12px; top:
 .notice .btns { margin: 10px 0 0; } .notice.warn .btn.ghost { border-color: var(--warn); color: var(--ink); } /* Try again */
 dialog .sms { margin: 8px 0 0; }
 .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; } /* the field only robots fill in */
-.qr-sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
-.qr-card { display: flex; gap: 10px; align-items: center; background: #fff; color: #000; border: 1px dashed #999; border-radius: 8px; padding: 8px; break-inside: avoid; }
+.qr-sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 10px; } /* one column, never wider than the screen, with the phone's text made larger */
+.qr-card { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: #fff; color: #000; border: 1px dashed #999; border-radius: 8px; padding: 8px; break-inside: avoid; }
 .qr-card .qr svg { display: block; }
+.qr-card > div:nth-child(2) { flex: 1 1 0; min-width: 9ch; } /* the name stays beside the code, or goes under it when there's no room (larger text), never a letter a line */
 .qr-card b { display: block; font: 700 20px/1.05 var(--display); text-transform: uppercase; margin-bottom: 4px; }
 .qr-card span { display: block; font-size: 13px; line-height: 1.3; }
 .qr-card small { display: block; font-size: 11px; color: #555; margin-top: 4px; }
 /* an emergency page's card: its first steps under the code */
-.qr-card.sos { flex-wrap: wrap; align-content: flex-start; } .qr-card.sos > div:nth-child(2) { flex: 1 1 0; min-width: 0; } /* the name stays beside the code */
+.qr-card.sos { align-content: flex-start; }
 .qr-steps { flex: 1 0 100%; font-size: 13px; line-height: 1.3; }
 .qr-steps.tight { font-size: 11.5px; }
 .qr-steps ol { margin: 0; padding-left: 20px; } .qr-steps li { margin: 0 0 3px; }

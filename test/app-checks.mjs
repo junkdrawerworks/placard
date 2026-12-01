@@ -1562,7 +1562,7 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await (await import('./kit-checks.mjs')).sheetNames({ browser: ctx.browser(), base, assert, path: '#water-heater', open: ['text=Report a problem or log a visit'],
     fields: [['Phone or email', 'So we can get back to you.'], ['What happened', '']] });
   // the phone's text at 150% and 200%: names read whole, nothing runs off the screen
-  await (await import('./kit-checks.mjs')).zoomChecks({ browser: ctx.browser(), base, assert, hashes: ['', '#water-heater', '#/owner', '#/reports'], sheet: { hash: '#water-heater', open: ['text=Report a problem or log a visit'] } });
+  await (await import('./kit-checks.mjs')).zoomChecks({ browser: ctx.browser(), base, assert, hashes: ['', '#water-heater', '#/owner', '#/reports', '#/print'], sheet: { hash: '#water-heater', open: ['text=Report a problem or log a visit'] } });
   // names a screen reader reads: no arrow drawn for the eye, every picture named
   await (await import('./kit-checks.mjs')).nameChecks({ browser: ctx.browser(), base, assert, hashes: ['', '#water-heater', '#/owner', '#/reports', '#/print', '#/manual'],
     want: [['link', 'House manual'], ['link', 'Edit'], ['image', 'QR code for tag.junkdrawer.works/h/water-heater'], ['image', 'QR code for tag.junkdrawer.works/h/house']] });
