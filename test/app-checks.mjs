@@ -1559,6 +1559,8 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   // a report field is named by its label alone, and its hint is its description
   await (await import('./kit-checks.mjs')).sheetNames({ browser: ctx.browser(), base, assert, path: '#water-heater', open: ['text=Report a problem or log a visit'],
     fields: [['Phone or email', 'So we can get back to you.'], ['What happened', '']] });
+  // the phone's text at 150% and 200%: names read whole, nothing runs off the screen
+  await (await import('./kit-checks.mjs')).zoomChecks({ browser: ctx.browser(), base, assert, hashes: ['', '#water-heater', '#/owner', '#/reports'], sheet: { hash: '#water-heater', open: ['text=Report a problem or log a visit'] } });
   // what a screen reader is handed: Write sticker's line in the panel, not the page redrawn around it
   await (await import('./kit-checks.mjs')).liveChecks({ browser: ctx.browser(), base, assert, path: '#water-heater', init: fakeNfc, press: async p => p.click('.nfc >> text=Write sticker') });
   await secondOwnerChecks({ browser: ctx.browser(), base, assert });
