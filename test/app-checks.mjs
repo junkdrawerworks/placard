@@ -1414,7 +1414,9 @@ export async function oddRecordChecks({ browser, base, assert }) {
         assert.deepEqual(await page.locator('.facts dt').allTextContents(), ['Changed', 'Service'], 'a blank detail, or a "·" label, on the tenant\'s page');
         assert.equal(await page.locator('.facts dd.whole').textContent(), 'Spare filters are on the shelf beside it');
         assert.deepEqual(await page.locator('#app a[href^="tel:"]').evaluateAll(as => as.map(a => [a.textContent, a.getAttribute('href')])).then(l => l[0]), ['555-0123', 'tel:5550123'], 'the service number isn\'t a link');
-        assert.equal(await page.locator('#app a[href="https://example.com/filters"]').textContent(), 'https://example.com/filters');
+        // the address as typed, and a screen reader hears that it opens a new tab
+        assert.equal(await page.locator('#app a[href="https://example.com/filters"]').textContent(), 'https://example.com/filters (opens in a new tab)');
+        assert.equal(await page.locator('#app a[href="https://example.com/filters"] .vh').textContent(), ' (opens in a new tab)');
         await page.goto(base + '#trash');
         await page.waitForSelector('.tape >> text=Trash and recycling');
         assert.equal(await page.locator('#app .empty').textContent(), 'Nothing written here yet. Call or report below.');
@@ -1561,6 +1563,9 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
     fields: [['Phone or email', 'So we can get back to you.'], ['What happened', '']] });
   // the phone's text at 150% and 200%: names read whole, nothing runs off the screen
   await (await import('./kit-checks.mjs')).zoomChecks({ browser: ctx.browser(), base, assert, hashes: ['', '#water-heater', '#/owner', '#/reports'], sheet: { hash: '#water-heater', open: ['text=Report a problem or log a visit'] } });
+  // names a screen reader reads: no arrow drawn for the eye, every picture named
+  await (await import('./kit-checks.mjs')).nameChecks({ browser: ctx.browser(), base, assert, hashes: ['', '#water-heater', '#/owner', '#/reports', '#/print', '#/manual'],
+    want: [['link', 'House manual'], ['link', 'Edit'], ['image', 'QR code for tag.junkdrawer.works/h/water-heater'], ['image', 'QR code for tag.junkdrawer.works/h/house']] });
   // what a screen reader is handed: Write sticker's line in the panel, not the page redrawn around it
   await (await import('./kit-checks.mjs')).liveChecks({ browser: ctx.browser(), base, assert, path: '#water-heater', init: fakeNfc, press: async p => p.click('.nfc >> text=Write sticker') });
   await secondOwnerChecks({ browser: ctx.browser(), base, assert });

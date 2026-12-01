@@ -1,6 +1,6 @@
 // Placard: a house manual on stickers. Tenants tap a sticker and get that system's page with no app and no sign-in;
 // the owner, connected to the ledger, edits the pages, writes and locks the stickers and reads the reports.
-import { $, h, mount, toast, undoToast, announce, nameOf, sayLedger, sheet, confirmSheet, route, go, stampText, qrSvg, loadQr, today, held, sampleLink, onRoute, dayText, saveFile, bringBack } from './kit/ui.js';
+import { $, h, mount, toast, undoToast, announce, nameOf, sayLedger, sheet, confirmSheet, route, go, stampText, qrSvg, loadQr, today, held, sampleLink, onRoute, dayText, saveFile, bringBack, crumb, newTab } from './kit/ui.js';
 import { Ledger, watchConnectLinks, publicRead, publicReport, refusal, importSummary, STILL_LOADING } from './kit/ledger.js';
 import { tagUrl } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
@@ -210,7 +210,7 @@ function renderHome() {
     KINDS.map(([k, label]) => {
       const in_ = list.filter(s => group(s) === k);
       return in_.length ? h('section', {}, h('h2', {}, label), h('ul', { class: 'list' }, in_.map(s =>
-        h('li', {}, h('a', { class: 'row', href: '#' + s.id }, h('span', { class: 'main' }, h('span', { class: 't' }, s.name), s.where ? h('span', { class: 's' }, s.where) : null), h('span', { class: 'meta' }, '›')))))) : null;
+        h('li', {}, h('a', { class: 'row', href: '#' + s.id }, h('span', { class: 'main' }, h('span', { class: 't' }, s.name), s.where ? h('span', { class: 's' }, s.where) : null), h('span', { class: 'meta', 'aria-hidden': 'true' }, '›')))))) : null;
     }),
     hs.notes ? h('section', { class: 'card' }, h('h2', {}, 'Good to know'), lines(hs.notes).map(l => h('p', {}, linked(l)))) : null,
     !list.length ? h('p', { class: 'empty' }, owner() ? ledger.notReady('site') || 'No systems yet. Add them under Edit.' : 'This house manual is empty for now.') : null,
@@ -240,7 +240,7 @@ function enlarge(src, alt) {
 
 // A link or a phone number in a page's text, tappable (text nodes and links only, never HTML).
 const linked = t => splitLinks(t).map(p => !p.href ? p.text : p.href.startsWith('tel:') ? h('a', { href: p.href }, p.text)
-  : h('a', { href: p.href, target: '_blank', rel: 'noopener' }, p.text));
+  : h('a', { href: p.href, target: '_blank', rel: 'noopener' }, p.text, newTab()));
 
 function renderSystem(s) {
   const hs = house();
@@ -248,7 +248,7 @@ function renderSystem(s) {
   // a detail with no value yet: the owner sees it, to fill in; a tenant doesn't
   const facts = s.facts.filter(([, v]) => v.trim() || owner());
   return [
-    h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ ' + (hs.title || 'House manual'))),
+    crumb('#', (hs.title || 'House manual')),
     h('div', { class: 'tape-wrap' }, h('span', { class: 'tape-cap' }, KINDS.find(k => k[0] === group(s))[1]), h('h2', { class: 'tape' }, s.name)),
     lifeSafety(s) ? fireLine() : null,
     s.where ? h('p', { class: 'where' }, h('b', {}, 'Where: '), s.where) : null,
@@ -262,7 +262,7 @@ function renderSystem(s) {
       doneText(s) ? h('p', { class: 'done' }, doneText(s)) : null,
       // the owner also sees when it's next due
       owner() && nextDue(s) ? h('p', { class: 'msg due ' + (isDue(s, today()) ? 'bad' : '') }, `${isDue(s, today()) ? 'Due since' : 'Next due'} ${dayText(nextDue(s))}.`) : null) : null,
-    s.manual ? h('p', {}, h('a', { class: 'btn ghost', href: s.manual, target: '_blank', rel: 'noopener' }, 'The manual')) : null,
+    s.manual ? h('p', {}, h('a', { class: 'btn ghost', href: s.manual, target: '_blank', rel: 'noopener' }, 'The manual', newTab())) : null,
     // the starter's pages are blank until the owner walks the house: say so rather than show an empty page
     !(s.where || photoName(s.photo) || s.summary || s.warn || steps.length || facts.length || s.care || doneText(s) || s.manual) ? h('p', { class: 'empty' }, 'Nothing written here yet. Call or report below.') : null,
     contactCard(hs.contact, { first: numberOf(s) }),
@@ -696,7 +696,7 @@ function renderOwner() {
   const list = systems();
   const reports = groupReports(ledger.docs('reports')).filter(c => !c.handled), wait = ledger.notReady('site');
   return [
-    h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ Front page')),
+    crumb('#', 'Front page'),
     h('h2', {}, 'Edit the manual'),
     tenantNotice(),
     h('p', { class: 'muted public-note' }, 'Anyone with a sticker or the link can read every page of this manual, so keep door codes and passwords off it.'),
@@ -750,7 +750,7 @@ function renderPrint() {
   const title = house().title || 'House manual';
   if (!window.qrcode) {
     if (!qrAsked) { qrAsked = true; loadQr().then(render, () => { qrFailed = true; render(); }); }
-    return [h('div', { class: 'no-print' }, h('p', { class: 'crumb' }, h('a', { href: '#/owner' }, '‹ Edit')), h('h2', {}, 'QR stickers'),
+    return [h('div', { class: 'no-print' }, crumb('#/owner', 'Edit'), h('h2', {}, 'QR stickers'),
       h('p', { class: 'empty', role: 'status' }, qrFailed ? 'The QR codes didn\'t load. Reload the page to try again.' : 'Making the QR codes…'))];
   }
   const qrCard = (id, name, line, small, s = null) => h('div', { class: 'qr-card' + (s?.emergency ? ' sos' : '') },
@@ -758,7 +758,7 @@ function renderPrint() {
     h('div', {}, h('b', {}, name), h('span', {}, line), small ? h('small', {}, small) : null),
     s?.emergency ? firstSteps(s) : null);
   return [
-    h('div', { class: 'no-print' }, h('p', { class: 'crumb' }, h('a', { href: '#/owner' }, '‹ Edit')), h('h2', {}, 'QR stickers'),
+    h('div', { class: 'no-print' }, crumb('#/owner', 'Edit'), h('h2', {}, 'QR stickers'),
       h('p', { class: 'muted' }, 'A backup beside each NFC sticker, for phones with NFC off. Print on label paper or plain paper, cut, and tape over with clear packing tape.'),
       h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', onclick: () => print() }, 'Print'))),
     h('div', { class: 'qr-sheet' },
@@ -792,7 +792,7 @@ const qrBox = (id, size) => h('div', { class: 'qr', 'data-url': tagUrl('h', id),
 const paperPerson = c => h('p', { class: 'pm-person' }, h('b', {}, c.name || 'Who to call'), c.phone ? ` ${c.phone}` : '', c.email ? ` · ${c.email}` : '', c.note ? h('span', {}, c.note) : null);
 function renderManual() {
   const hs = house(), list = systems(), urgent = list.filter(s => s.emergency), c = hs.contact || {};
-  const top = h('div', { class: 'no-print' }, h('p', { class: 'crumb' }, h('a', { href: '#/owner' }, '‹ Edit')), h('h2', {}, 'Print the manual'),
+  const top = h('div', { class: 'no-print' }, crumb('#/owner', 'Edit'), h('h2', {}, 'Print the manual'),
     h('p', { class: 'muted' }, 'The whole manual on paper, for a drawer or the lease packet: the emergency pages first, then every page by group, each with its QR code. Print on plain paper.'),
     window.qrcode ? h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', onclick: () => print() }, 'Print')) : null);
   if (!window.qrcode) {
@@ -853,7 +853,7 @@ function renderReports() {
     undoToast(set ? `Handled. ${s.name}: last done ${dayText(set)}.` : 'Handled.', ledger, rec, { render: redraw });
   };
   return [
-    h('p', { class: 'crumb' }, h('a', { href: '#/owner' }, '‹ Edit')), h('h2', {}, 'Reports'),
+    crumb('#/owner', 'Edit'), h('h2', {}, 'Reports'),
     cards.length ? h('ul', { class: 'list' }, cards.map(c => {
       const r = c.first, n = c.reports.length, at = Date.parse(r.at);
       const who = [...new Set(c.reports.map(x => [x.name, x.contact].filter(Boolean).join(' · ')).filter(Boolean))];
@@ -892,7 +892,7 @@ async function offerLastDone(s, day, rec) {
 function renderNotFound(id, badId) {
   const hs = house();
   return [
-    h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ ' + (hs.title || 'House manual'))),
+    crumb('#', (hs.title || 'House manual')),
     h('p', { class: 'empty' }, badId ? `"${id}" can't be a page's id: letters, digits and dashes only.` : 'This sticker\'s page isn\'t in the manual yet.'),
     owner() && !badId && !FRONT.has(id) ? h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'button', onclick: fresh(() => sys(id) ? render() : editSystem({ id, name: '' })) }, 'Make this page')) : null,
     contactCard(hs.contact),
@@ -922,7 +922,7 @@ function render() {
   else if (r.view === 'item' && sentFrom(r.id) && landing(r.id) !== r.id) { history.replaceState(null, '', '#' + landing(r.id)); render(); return; }
   else if (r.view === 'item') {
     const s = sys(r.id), wait = owner() ? ledger.notReady('site') : site.length ? '' : 'Loading…', badId = owner() && refusal({ id: r.id });
-    body = s ? renderSystem(s) : wait ? [h('p', { class: 'crumb' }, h('a', { href: '#' }, '‹ House manual')), h('p', { class: 'empty' }, wait)] : renderNotFound(r.id, badId); }
+    body = s ? renderSystem(s) : wait ? [crumb('#', 'House manual'), h('p', { class: 'empty' }, wait)] : renderNotFound(r.id, badId); }
   else body = renderHome();
   // The owner sees the ledger's status line on every page, as in the other tag apps (tenants never do).
   mount(app, owner() ? h('p', { class: 'sync ' + ledger.state }, ledger.statusText()) : staleNotice(), body);
