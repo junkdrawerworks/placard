@@ -1098,6 +1098,99 @@ export async function forwardChecks({ browser, base, assert }) {
   } finally { await ctx.close(); }
 }
 
+// Undo, in the toast for a few seconds after Mark handled (and the Last done it offers), a page's Delete (sent on or
+// not), a number's Delete and Stop sending it: each goes back as it was on the sheet, a deleted page's page opens again,
+// and a change another phone made since is never undone.
+export async function undoChecks({ browser, base, assert }) {
+  const { DemoLedger } = await import(new URL('../js/kit/ledger.js', import.meta.url));
+  const site = structuredClone(SAMPLE['placard.site']), day = '2026-11-20';
+  for (const d of site) if (d.id === 'panel-main') Object.assign(d, { tagged: day, locked: day });
+  site.find(d => d.id === 'house').numbers = [{ id: 'septic', name: 'Acme Septic', phone: '555-0150' }];
+  const google = new DemoLedger({ 'placard.site': site, 'placard.reports': [
+    { id: 'r1', system: 'water-heater', systemName: 'Water heater', kind: 'Problem', text: 'Small drip from the valve.', at: '2026-11-20T15:04:00Z', status: 'new' },
+    { id: 'r2', system: 'air-handler-up', systemName: 'Air handler, upstairs', kind: 'Service visit', text: 'Changed the filter.', at: '2026-11-25T15:04:00Z', status: 'new' }] });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  try {
+    await ctx.route(base + 'js/config.js', configAs(LEDGER));
+    await ctx.route('https://script.google.com/**', r => {
+      const req = r.request(), q = new URL(req.url()).searchParams;
+      const body = req.method() === 'GET' ? Object.fromEntries(q) : JSON.parse(req.postData() || '{}');
+      return r.fulfill({ contentType: 'application/json', body: JSON.stringify(google.handle(body)) });
+    });
+    await ctx.addInitScript(u => { try { localStorage.getItem('placard.ledger') || localStorage.setItem('placard.ledger', JSON.stringify({ url: u, key: 'k'.repeat(40) })); } catch {} }, LEDGER);
+    const page = await ctx.newPage();
+    const saved = () => page.waitForFunction(() => window.__placard.ledger.pending === 0 && /^(Up to date|Saved)$/.test(document.querySelector('.sync')?.textContent));
+    const undo = async said => { await page.click('#toast.show .toast-act'); await page.waitForSelector(`#toast.show >> text=${said}`); };
+    const doc = (c, id) => google.store['placard.' + c][id];
+    // Mark handled, then Undo: the report is new again
+    await page.goto(base + '#/reports');
+    await page.locator('.report', { hasText: 'Small drip' }).locator('button', { hasText: 'Mark handled' }).click();
+    await page.waitForSelector('#toast.show >> text=Handled.');
+    await saved();
+    assert.equal(doc('reports', 'r1').status, 'handled');
+    await undo('Undone.');
+    await page.locator('.report:not(.dim)', { hasText: 'Small drip' }).locator('button', { hasText: 'Mark handled' }).waitFor();
+    await saved();
+    assert.deepEqual([doc('reports', 'r1').status, doc('reports', 'r1').handled], ['new', undefined]);
+    // a service visit: Mark handled, Set it, then Undo takes back both
+    await page.locator('.report', { hasText: 'Changed the filter.' }).locator('button', { hasText: 'Mark handled' }).click();
+    await page.getByRole('dialog', { name: 'Air handler, upstairs: set Last done?' }).locator('button[type=submit]').click();
+    await page.waitForSelector('#toast.show >> text=Handled. Air handler, upstairs: last done Nov 25, 2026.');
+    await saved();
+    assert.deepEqual([doc('reports', 'r2').status, doc('site', 'air-handler-up').lastDone], ['handled', '2026-11-25']);
+    await undo('Undone.');
+    await saved();
+    assert.deepEqual([doc('reports', 'r2').status, doc('site', 'air-handler-up').lastDone], ['new', '2026-08-02'], 'Undo left Last done or the report as Mark handled made them');
+    // a page with no sticker deleted, then Undo: back, and its page opens again
+    await page.goto(base + '#water-heater');
+    await page.click('text=Edit this page');
+    await page.click('dialog[open] button.danger');
+    await page.getByRole('dialog', { name: 'Delete Water heater?' }).locator('button[type=submit]').click();
+    await page.waitForSelector('#toast.show >> text=Water heater deleted.');
+    await saved();
+    assert.equal(doc('site', 'water-heater')._deleted, true);
+    await undo('Undone.');
+    await page.waitForSelector('.tape >> text=Water heater');
+    assert.equal(await page.evaluate(() => location.hash), '#water-heater');
+    await saved();
+    assert.deepEqual([doc('site', 'water-heater')._deleted, doc('site', 'water-heater').summary.slice(0, 8)], [undefined, 'Electric']);
+    // a locked page deleted with its sticker sent to the front page, then Undo: the page is a page again
+    await page.goto(base + '#panel-main');
+    await page.click('text=Edit this page');
+    await page.click('dialog[open] button.danger');
+    await page.getByRole('dialog', { name: 'Delete Main electrical panel?' }).locator('button[type=submit]').click();
+    await page.waitForSelector('#toast.show >> text=Deleted. Its sticker opens the front page.');
+    await saved();
+    assert.equal(doc('site', 'panel-main').to, 'house');
+    await undo('Undone.');
+    await page.waitForSelector('.tape >> text=Main electrical panel');
+    await saved();
+    assert.deepEqual([doc('site', 'panel-main').to, doc('site', 'panel-main').locked, doc('site', 'panel-main').emergency], [undefined, day, true]);
+    // a page deleted, and another phone edited it back meanwhile: not undone (the sheet keeps that phone's)
+    await page.goto(base + '#water-heater');
+    await page.click('text=Edit this page');
+    await page.click('dialog[open] button.danger');
+    await page.getByRole('dialog', { name: 'Delete Water heater?' }).locator('button[type=submit]').click();
+    await saved();
+    const { _deleted, ...was } = doc('site', 'water-heater');
+    google.write('placard.site', { ...was, where: 'Basement, by the stairs.' });
+    await undo('Not undone: it was changed on another phone or laptop since.');
+    assert.equal(doc('site', 'water-heater').where, 'Basement, by the stairs.');
+    // a number deleted, then Undo
+    await page.goto(base + '#/owner');
+    await page.click('.numbers .row >> text=Acme Septic');
+    await page.click('dialog[open] button.danger');
+    await page.getByRole('dialog', { name: 'Delete Acme Septic?' }).locator('button[type=submit]').click();
+    await page.waitForSelector('#toast.show >> text=Acme Septic deleted.');
+    await saved();
+    assert.deepEqual(doc('site', 'house').numbers, []);
+    await undo('Undone.');
+    await page.waitForSelector('.numbers .row >> text=Acme Septic');
+    await saved();
+    assert.deepEqual(doc('site', 'house').numbers.map(n => n.name), ['Acme Septic']);
+  } finally { await ctx.close(); }
+}
+
 export async function configChecks({ browser, base, assert }) {
   for (const [config, notice, said] of [
     [false, /^Tenants can't see this yet\. Put the ledger address in js\/config\.js in the repo \(Part 1 of the guide\)\.$/, 'Saved. Tenants see it once js/config.js has the ledger address.'],
@@ -1457,6 +1550,7 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await privacyLines({ browser: ctx.browser(), base, assert });
   await (await import('./kit-checks.mjs')).draftChecks({ browser: ctx.browser(), base, assert, path: '#water-heater', open: ['text=Edit this page'], field: 'f-steps' });
   await forwardChecks({ browser: ctx.browser(), base, assert });
+  await undoChecks({ browser: ctx.browser(), base, assert });
   await secondOwnerChecks({ browser: ctx.browser(), base, assert });
   await oddRecordChecks({ browser: ctx.browser(), base, assert });
   await retryChecks({ browser: ctx.browser(), base, assert });

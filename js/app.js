@@ -1,6 +1,6 @@
 // Placard: a house manual on stickers. Tenants tap a sticker and get that system's page with no app and no sign-in;
 // the owner, connected to the ledger, edits the pages, writes and locks the stickers and reads the reports.
-import { $, h, mount, toast, sheet, confirmSheet, route, go, stampText, qrSvg, loadQr, today, held, sampleLink, onRoute, dayText, saveFile, bringBack } from './kit/ui.js';
+import { $, h, mount, toast, undoToast, sheet, confirmSheet, route, go, stampText, qrSvg, loadQr, today, held, sampleLink, onRoute, dayText, saveFile, bringBack } from './kit/ui.js';
 import { Ledger, watchConnectLinks, publicRead, publicReport, refusal, importSummary, STILL_LOADING } from './kit/ledger.js';
 import { tagUrl } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
@@ -71,6 +71,8 @@ function normal(d) {
 }
 const pages = docs => (Array.isArray(docs) ? docs : []).filter(d => d && typeof d === 'object' && typeof d.id === 'string' && d.id && !d._bad && !d._deleted).map(normal);
 const fromLedger = () => { site = pages(ledger.docs('site')); };
+// Undo's redraw: the pages again from the ledger's copy, then the screen
+const redraw = () => { fromLedger(); render(); };
 // A new page (or the house page, the first time) waits until this phone has heard from the ledger: before that its
 // copy can't say which pages are there, and a save would replace the page in the sheet. It asks for the latest first.
 const fresh = then => e => held(e.currentTarget, ledger.catchUp(['site'])).then(() => { fromLedger(); return then(); });
@@ -525,7 +527,9 @@ async function deletePage(s) {
   const own = !!(s.tagged || s.locked), here = sentOn().filter(f => f.to === s.id);
   if (!own && !here.length) {
     if (await confirmSheet('Delete ' + s.name + '?', 'Its page goes. A sticker written for it will open a page saying it isn\'t in the manual yet, with Who to call and the whole manual.', 'Delete', { danger: true })) {
-      ledger.del('site', s.id); fromLedger(); go('#/owner');
+      const rec = ledger.undoable(() => ledger.del('site', s.id));
+      fromLedger(); go('#/owner');
+      undoToast(`${s.name} deleted.`, ledger, rec, { render: redraw, undone: () => go('#' + s.id) });
     }
     return;
   }
@@ -540,12 +544,15 @@ async function deletePage(s) {
     h('label', { class: 'field', for: 'f-to' }, h('span', {}, many ? 'Send them to' : 'Send it to'), pick)) });
   if (!v) return;
   const to = pick.value;
-  if (to && own) ledger.put('site', { id: s.id, to, name: s.name, tagged: s.tagged || null, locked: s.locked || null });
-  else ledger.del('site', s.id);
-  if (to) for (const f of here) ledger.put('site', { ...(ledger.doc('site', f.id) || f), to });
+  // Undo, for a few seconds: the page back, and the stickers sent here as they were
+  const rec = ledger.undoable(() => {
+    if (to && own) ledger.put('site', { id: s.id, to, name: s.name, tagged: s.tagged || null, locked: s.locked || null });
+    else ledger.del('site', s.id);
+    if (to) for (const f of here) ledger.put('site', { ...(ledger.doc('site', f.id) || f), to });
+  });
   fromLedger(); go('#/owner');
   const opensNow = own && !here.length ? 'Its sticker opens' : !own && here.length === 1 ? `${here[0].name}'s sticker opens` : 'The stickers open';
-  toast(to ? `Deleted. ${opensNow} ${pageName(to)}.` : 'Deleted.');
+  undoToast(to ? `Deleted. ${opensNow} ${pageName(to)}.` : 'Deleted.', ledger, rec, { render: redraw, undone: () => go('#' + s.id) });
 }
 // "Boiler", "Boiler and Old fridge", "Boiler, Well and Old fridge"
 const andList = names => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
@@ -565,7 +572,9 @@ async function editNumber(n) {
     const used = systems().filter(s => s.call === n.id), c = house().contact || {};
     if (!await confirmSheet(`Delete ${n.name}?`, used.length ? `${andList(used.map(s => s.name))} will show ${c.name || 'the house contact'} on ${used.length > 1 ? 'their cards' : 'its card'} instead.`
       : 'It goes from the front page\'s Who to call.', 'Delete', { danger: true })) return;
-    if (save({ ...house(), id: 'house', numbers: list.filter(x => x.id !== n.id) })) saidSaved('house');
+    let ok = false;
+    const rec = ledger.undoable(() => { ok = save({ ...house(), id: 'house', numbers: list.filter(x => x.id !== n.id) }); });
+    if (ok) undoToast(`${n.name} deleted.`, ledger, rec, { render: redraw });
     return;
   }
   // a new number's id is new to the pages too: a page that picked a deleted number still names it (and shows the house
@@ -589,7 +598,8 @@ async function editSent(f) {
   if (!v) return;
   if (v.__danger) {
     if (!await confirmSheet(`Stop sending ${f.name}'s sticker?`, 'It will open a page saying it isn\'t in the manual, with Who to call and the whole manual.', 'Stop sending it', { danger: true })) return;
-    ledger.del('site', f.id); fromLedger(); render(); return;
+    const rec = ledger.undoable(() => ledger.del('site', f.id));
+    redraw(); undoToast(`${f.name}'s sticker isn't sent anywhere now.`, ledger, rec, { render: redraw }); return;
   }
   if (v.to && v.to !== f.to) { ledger.put('site', { ...(ledger.doc('site', f.id) || f), to: v.to }); fromLedger(); render(); }
 }
@@ -823,12 +833,14 @@ function paperPage(s) {
 function renderReports() {
   const cards = groupReports(ledger.docs('reports'));
   // A service visit marked handled offers to set its page's Last done to the visit's day (unless that's no later than it).
+  // Undo, for a few seconds after (or after the Last done question): the reports not handled, and Last done as it was
   const handle = async c => {
     const at = Date.now();
-    for (const r of c.reports) if (r.status !== 'handled') ledger.put('reports', { ...r, status: 'handled', handled: today(), handledAt: at });
+    const rec = ledger.undoable(() => { for (const r of c.reports) if (r.status !== 'handled') ledger.put('reports', { ...r, status: 'handled', handled: today(), handledAt: at }); });
     render();
     const s = sys(c.first.system), t = Date.parse(c.last.at), day = today(Number.isFinite(t) ? new Date(t) : new Date());
-    if (s && c.reports.some(r => r.kind === 'Service visit') && !(isoDay(s.lastDone) >= day)) await offerLastDone(s, day);
+    const set = s && c.reports.some(r => r.kind === 'Service visit') && !(isoDay(s.lastDone) >= day) ? await offerLastDone(s, day, rec) : null;
+    undoToast(set ? `Handled. ${s.name}: last done ${dayText(set)}.` : 'Handled.', ledger, rec, { render: redraw });
   };
   return [
     h('p', { class: 'crumb' }, h('a', { href: '#/owner' }, '‹ Edit')), h('h2', {}, 'Reports'),
@@ -853,13 +865,16 @@ function renderReports() {
 }
 
 // After a service visit is handled: its page's Last done, the visit's day unless changed. Not now leaves the page as it is.
-async function offerLastDone(s, day) {
+// The save joins the press's record (rec), so Undo takes both back. Returns the day set, or null.
+async function offerLastDone(s, day, rec) {
   const v = await sheet({ title: `${s.name}: set Last done?`, ok: 'Set it', cancel: 'Not now', fields: [
     { name: 'day', label: s.task ? `Last ${job(s.task)}` : 'Last done', type: 'date', value: day,
       hint: isoDay(s.lastDone) ? `The page says ${dayText(s.lastDone)} now.` : 'The page has no Last done date yet.' }] });
-  if (!v || !isoDay(v.day)) return;
-  // its own toast only: saidSaved's "Saved." a moment later took its place before it could be read
-  if (save({ ...(sys(s.id) || s), lastDone: v.day })) toast(`${s.name}: last done ${dayText(v.day)}.`);
+  if (!v || !isoDay(v.day)) return null;
+  // said in Mark handled's toast, with its Undo (saidSaved's "Saved." a moment later would take its place)
+  let ok = false;
+  ledger.undoable(() => { ok = save({ ...(sys(s.id) || s), lastDone: v.day }); }, rec);
+  return ok ? v.day : null;
 }
 
 // A sticker whose page isn't in the manual (deleted, or never made): who to call, the report form and the front page
