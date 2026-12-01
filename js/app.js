@@ -346,7 +346,12 @@ function report(s) {
   const key = s?.id || '', c = house().contact || {}, tel = dial(c.phone), was = draftOf(key) || {};
   // the urgent line: 911 on the smoke and CO alarm page (and any emergency page under Safety), the house contact elsewhere
   const urgent = lifeSafety(s) ? { tel: '911', said: 'Call 911 now' } : tel ? { tel, said: `Call ${c.phone} now` } : null;
-  const field = (name, label, input, hint) => h('label', { class: 'field', for: 'f-' + name }, h('span', {}, label), input, hint ? h('small', {}, hint) : null);
+  // as the kit's sheets: a field's hint is its description, said after its name, not part of it
+  const field = (name, label, input, hint) => {
+    const small = hint ? h('small', { id: `f-${name}-hint` }, hint) : null;
+    if (small) input.setAttribute('aria-describedby', small.id);
+    return h('div', { class: 'field' }, h('label', { for: 'f-' + name }, label), input, small);
+  };
   const kind = h('select', { id: 'f-kind', name: 'kind' }, ['Problem', 'Service visit', 'Question'].map(o => h('option', { value: o, selected: o === was.kind }, o)));
   const text = h('textarea', { id: 'f-text', name: 'text', rows: 4, required: true, placeholder: s?.name ? `About the ${midSentence(s.name)}…` : '' });
   const name = h('input', { id: 'f-name', name: 'name', type: 'text', autocomplete: 'off' });

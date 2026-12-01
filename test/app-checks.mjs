@@ -391,7 +391,7 @@ export async function photoChecks({ browser, base, assert }) {
     await page.click('text=Edit this page');
     assert.equal(await page.inputValue('#f-photo'), 'sample-shutoff.jpg');
     // a phone saves where a photo was taken in the file, and the repo is public: the hint says to leave that out
-    assert.match(await page.locator('label[for=f-photo] small').textContent(), /, and no location saved in the file\.$/);
+    assert.match(await page.locator('#f-photo-hint').textContent(), /, and no location saved in the file\.$/);
     for (const bad of ['https://example.com/valve.jpg', '../js/app.js', 'valve.pdf', 'photos/sub/valve.jpg']) {
       await page.fill('#f-photo', bad);
       await page.click('dialog[open] button[type=submit]');
@@ -510,7 +510,7 @@ export async function doneChecks({ browser, base, assert }) {
     await page.locator('.report', { hasText: 'Changed the filter.' }).locator('button', { hasText: 'Mark handled' }).click();
     const ask = page.getByRole('dialog', { name: 'Air handler, upstairs: set Last done?' });
     await ask.waitFor();
-    assert.deepEqual([await ask.locator('label span').first().textContent(), await ask.locator('#f-day').inputValue(), await ask.locator('small').textContent()],
+    assert.deepEqual([await ask.locator('label[for=f-day]').textContent(), await ask.locator('#f-day').inputValue(), await ask.locator('small').textContent()],
       ['Last filter change', days.ago3, `The page says ${days.txt[days.ago100]} now.`]);
     assert.deepEqual(await ask.locator('.sheet-bar button').allTextContents(), ['Not now', 'Set it']);
     await ask.locator('button', { hasText: 'Set it' }).click();
@@ -1556,6 +1556,9 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await (await import('./kit-checks.mjs')).focusChecks({ browser: ctx.browser(), base, assert, row: 'a.row[href="#water-heater"]', name: 'Water heater', init: fakeNfc,
     press: async p => { await p.locator('.nfc button', { hasText: 'Write sticker' }).focus(); await p.keyboard.press('Enter'); await p.waitForFunction(() => /^Written/.test(document.querySelector('.nfc .state')?.textContent || '')); },
     kept: '.nfc button[data-key="nfc-write"]' });
+  // a report field is named by its label alone, and its hint is its description
+  await (await import('./kit-checks.mjs')).sheetNames({ browser: ctx.browser(), base, assert, path: '#water-heater', open: ['text=Report a problem or log a visit'],
+    fields: [['Phone or email', 'So we can get back to you.'], ['What happened', '']] });
   // what a screen reader is handed: Write sticker's line in the panel, not the page redrawn around it
   await (await import('./kit-checks.mjs')).liveChecks({ browser: ctx.browser(), base, assert, path: '#water-heater', init: fakeNfc, press: async p => p.click('.nfc >> text=Write sticker') });
   await secondOwnerChecks({ browser: ctx.browser(), base, assert });
