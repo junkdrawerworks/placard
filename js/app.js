@@ -1,6 +1,6 @@
 // Placard: a house manual on stickers. Tenants tap a sticker and get that system's page with no app and no sign-in;
 // the owner, connected to the ledger, edits the pages, writes and locks the stickers and reads the reports.
-import { $, h, mount, toast, undoToast, sheet, confirmSheet, route, go, stampText, qrSvg, loadQr, today, held, sampleLink, onRoute, dayText, saveFile, bringBack } from './kit/ui.js';
+import { $, h, mount, toast, undoToast, announce, nameOf, sayLedger, sheet, confirmSheet, route, go, stampText, qrSvg, loadQr, today, held, sampleLink, onRoute, dayText, saveFile, bringBack } from './kit/ui.js';
 import { Ledger, watchConnectLinks, publicRead, publicReport, refusal, importSummary, STILL_LOADING } from './kit/ledger.js';
 import { tagUrl } from './kit/tags.js';
 import { nfcPanel } from './kit/panel.js';
@@ -99,10 +99,11 @@ async function load() {
 // read ends it.
 const PUBLIC = 'placard.public', AGAIN = 20000;
 // Google gives up after 12 s (No connection); after 6 s the loading line says it's slow.
-let reading = null, again = null, slow = false;
+let reading = null, again = null, slow = false, firstSaid = '';
 function readPublic() {
   if (reading) return reading;
   clearTimeout(again);
+  const first = !site.length;
   if (!site.length && !loading) { loading = true; slow = false; render(); }
   const slowly = setTimeout(() => { slow = true; if (loading) render(); }, 6000);
   reading = (async () => {
@@ -119,6 +120,10 @@ function readPublic() {
       again = setTimeout(readPublic, AGAIN);
     } finally { loading = false; reading = null; clearTimeout(slowly); }
     render();
+    // a first tap's page arriving after "Loading the house manual…": its name said (or why it didn't come), since the
+    // page itself isn't read out again as it's drawn; a read tried again every 20 s says nothing new
+    const said = first ? nameOf(app)?.textContent || app.querySelector('.notice b')?.textContent.trim() || '' : '';
+    if (said && said !== firstSaid) announce(firstSaid = said);
   })();
   return reading;
 }
@@ -923,6 +928,8 @@ function render() {
 
 onRoute(render);
 ledger.on(() => { const st = $('.sync'); if (st) { st.className = 'sync ' + ledger.state; st.textContent = ledger.statusText(); } });
+// The ledger's line said aloud only when it goes wrong, and when it's saved again after that
+sayLedger(ledger);
 load();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 // the tests' handle: render() redraws from the ledger's copy, as a sync does

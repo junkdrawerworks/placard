@@ -1556,6 +1556,8 @@ export async function appChecks({ page, ctx, base, assert, problems }) {
   await (await import('./kit-checks.mjs')).focusChecks({ browser: ctx.browser(), base, assert, row: 'a.row[href="#water-heater"]', name: 'Water heater', init: fakeNfc,
     press: async p => { await p.locator('.nfc button', { hasText: 'Write sticker' }).focus(); await p.keyboard.press('Enter'); await p.waitForFunction(() => /^Written/.test(document.querySelector('.nfc .state')?.textContent || '')); },
     kept: '.nfc button[data-key="nfc-write"]' });
+  // what a screen reader is handed: Write sticker's line in the panel, not the page redrawn around it
+  await (await import('./kit-checks.mjs')).liveChecks({ browser: ctx.browser(), base, assert, path: '#water-heater', init: fakeNfc, press: async p => p.click('.nfc >> text=Write sticker') });
   await secondOwnerChecks({ browser: ctx.browser(), base, assert });
   await oddRecordChecks({ browser: ctx.browser(), base, assert });
   await retryChecks({ browser: ctx.browser(), base, assert });
