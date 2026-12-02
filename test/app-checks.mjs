@@ -595,7 +595,7 @@ export async function manualChecks({ browser, base, assert }) {
 
 // Save a copy, beside Import: every page and the front page as a file Import reads back (stickers sent elsewhere stay out).
 // After changes (a Where line blanked and a detail taken out, a page deleted, a locked page deleted with its sticker sent
-// to the front page), the copy imported offers both pages back, and the Where line and the detail under their page, each
+// to the front page), the copy imported offers both pages back under Deleted, and the Where line and the detail under their page, each
 // ticked; the detail left unticked stays out, and the locked page brought back takes its address back from the front page.
 export async function copyChecks({ browser, base, assert }) {
   const { ctx, L, errors, page } = await phone(browser, base);
@@ -639,7 +639,7 @@ export async function copyChecks({ browser, base, assert }) {
     await ask.waitFor();
     assert.match(await ask.locator('form > div:not(.sheet-bar) > p').textContent(), /^These were deleted or taken out here since this copy was saved \(.+\)\. Untick any you took out on purpose\.$/);
     assert.deepEqual(await ask.locator('.pick').evaluateAll(ls => ls.map(l => [l.closest('fieldset')?.querySelector('legend')?.textContent ?? '', l.querySelector('span').textContent, l.querySelector('input').checked])), [
-      ['', 'Water heater', true], ['', 'Air handler, upstairs', true],
+      ['Deleted', 'Water heater', true], ['Deleted', 'Air handler, upstairs', true],
       ['Main water shutoff', 'Where it is: Basement, left of the pressure tank, at waist height.', true],
       ['Main water shutoff', 'Also: The well pump has its own breaker, number 14', true]], 'the question doesn\'t list the pages and each thing taken out of a page, ticked');
     assert.deepEqual(await ask.locator('.sheet-bar button').allTextContents(), ['Leave them out', 'Bring back']);
