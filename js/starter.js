@@ -202,16 +202,18 @@ export function checkPage(d) {
 }
 
 // Details by label: the file's labels fill in a blank value or add a line, a value here is never replaced, and lines
-// only here stay. A line with no label is added if its text isn't there yet.
+// only here stay. A line with no label is added if its text isn't there yet. take (a saved copy's, from the kit's
+// fillIn): each line that would come back is a piece { line: 'Model: XE50T10', n }, in only as take says.
 const label = s => s.trim().toLowerCase();
-export function mergeFacts(here, file) {
-  const value = (here || []).map(f => [...f]);
+export function mergeFacts(here, file, take = null) {
+  const value = (here || []).map(f => [...f]), seen = {};
   let filled = false, kept = false;
+  const ok = (k, v) => { const line = k ? `${k}: ${v}` : v, n = seen[label(line)] = (seen[label(line)] || 0) + 1; return !take || !!take({ line, n }); };
   for (const [k, v] of file || []) {
     const at = k ? value.find(f => label(f[0]) === label(k)) : v ? value.find(f => !f[0] && label(f[1]) === label(v)) : null;
     if (!v) { if (at?.[1]) kept = true; continue; }
-    if (!at) { value.push([k, v]); filled = true; }
-    else if (!at[1]) { at[1] = v; filled = true; }
+    if (!at) { if (ok(k, v)) { value.push([k, v]); filled = true; } }
+    else if (!at[1]) { if (ok(k, v)) { at[1] = v; filled = true; } }
     else if (at[1] !== v) kept = true;
   }
   if (value.some(([k, v]) => v && !(file || []).some(f => (k ? label(f[0]) === label(k) : !f[0] && label(f[1]) === label(v))))) kept = true;
@@ -224,11 +226,15 @@ const keepHere = was => ({ value: was });
 const STICKER = { tagged: keepHere, locked: keepHere, spare: keepHere, spareLocked: keepHere };
 // An import file's pages over this phone's. here(id) is the page here, gone(id) true for one deleted here. Each page
 // only fills in (the kit's fillIn): a Where line, a contact field or a detail typed here is never blanked or replaced,
-// its sticker days are this phone's, and a page deleted here stays deleted. Returns { puts, res, back } (res for the
-// kit's importSummary). With back (the file is a saved copy), a page deleted here goes in back instead, whole, for the
-// app to offer to bring back.
-export function mergeImport(docs, here, gone, { back = false } = {}) {
-  const puts = [], mine = {}, res = { added: 0, filled: 0, kept: 0, gone: 0, skipped: [] }, offer = [];
+// its sticker days are this phone's, and a page deleted here stays deleted. Returns { puts, res, back, pieces } (res for
+// the kit's importSummary). With back (the file is a saved copy), a page deleted here goes in back instead, whole, for
+// the app to offer to bring back; and each detail line, contact field and other field the copy would put back into a
+// page here (taken out since it was saved, perhaps on purpose) is a piece for the app to offer in the same question:
+// { key, id, path, line or value, ticked }. take(key) says which pieces go in (the keys ticked; each piece then says
+// taken); without it, all of them.
+const pieceKey = (id, p) => JSON.stringify(['site', id, p.path, p.line ?? null, p.n ?? null]);
+export function mergeImport(docs, here, gone, { back = false, take = null } = {}) {
+  const puts = [], mine = {}, res = { added: 0, filled: 0, kept: 0, gone: 0, skipped: [] }, offer = [], pieces = [];
   for (const d of docs) {
     const c = checkPage(d);
     if (c.why) { res.skipped.push(c.why); continue; }
@@ -247,12 +253,20 @@ export function mergeImport(docs, here, gone, { back = false } = {}) {
       continue;
     }
     const was = mine[id] || here(id);
-    const { doc, filled, kept } = was ? fillIn(was, c.rec, { facts: mergeFacts, ...STICKER }) : { doc: c.rec, filled: [], kept: [] };
+    // a saved copy's: each piece offered, and in only as take says (a piece of a page given twice is offered once)
+    const these = [], pick = back && was ? p => {
+      const k = pieceKey(id, p), taken = take ? !!take(k) : true;
+      if (!pieces.some(x => x.key === k)) these.push({ key: k, id, ...p, ticked: true, ...(take ? { taken } : {}) });
+      return taken;
+    } : null;
+    const { doc, filled, kept } = was ? fillIn(was, c.rec, { facts: mergeFacts, ...STICKER }, pick) : { doc: c.rec, filled: [], kept: [] };
     if (id !== 'house' && (typeof doc.name !== 'string' || !doc.name.trim())) { res.skipped.push(`"${id}" (no name)`); continue; }
     if (refusal(doc)) { res.skipped.push(`"${id}" (too big to save)`); continue; }
-    if (!was) res.added++; else if (filled.length && !mine[id]) res.filled++;
+    pieces.push(...these);
+    // a copy's pieces are counted as brought back or left out, by the app, not as filled in
+    if (!was) res.added++; else if (filled.length && !mine[id] && !pick) res.filled++;
     if (kept.length && !mine[id]) res.kept++;
     if (!was || filled.length) { mine[id] = doc; puts.push(doc); }
   }
-  return { puts, res, back: offer };
+  return { puts, res, back: offer, pieces };
 }

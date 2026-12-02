@@ -202,6 +202,33 @@ test('a saved copy imported: pages deleted here since, or whose sticker was sent
   assert.deepEqual(mergeImport(docs, id => here[id] || null, gone).back, [], 'an import file that isn\'t a copy offered a deleted page back');
 });
 
+test('a saved copy imported: each detail, contact field and field taken out of a page here since is offered, and only those ticked go back', () => {
+  const docs = [{ id: 'house', title: 'House manual', contact: { name: 'The manager', phone: '555-0100', email: '' }, notes: 'Bins go out Tuesday night.' },
+    { id: 'water-heater', name: 'Water heater', where: 'Basement', facts: [['Model', 'XE50T10'], ['Filter', '16 x 25 x 1'], ['', 'Drain valve at the bottom']],
+      warn: 'Hot water.', tagged: '2026-11-01', locked: '2026-11-01' }];
+  // since the copy: the phone number and Good to know cleared, the Where line blanked, two details taken out, the warning cleared
+  const here = { house: { id: 'house', title: 'House manual', contact: { name: 'The manager', phone: '', email: '' }, notes: '' },
+    'water-heater': { id: 'water-heater', name: 'Water heater', where: '', facts: [['Model', 'XE50T10']], warn: '', tagged: '2026-11-01', locked: '2026-11-01' } };
+  const at = id => here[id] || null, none = () => false;
+  const r = mergeImport(docs, at, none, { back: true });
+  assert.deepEqual(r.pieces.map(p => [p.id, p.path.join('.'), p.line ?? p.value, p.ticked]), [
+    ['house', 'contact.phone', '555-0100', true], ['house', 'notes', 'Bins go out Tuesday night.', true],
+    ['water-heater', 'where', 'Basement', true], ['water-heater', 'facts', 'Filter: 16 x 25 x 1', true], ['water-heater', 'facts', 'Drain valve at the bottom', true],
+    ['water-heater', 'warn', 'Hot water.', true]], 'what the copy would put back, piece by piece');
+  assert.equal(r.res.filled, 0, 'a copy\'s pieces go in the question, not in quietly as filled in');
+  // the warning and the filter line unticked (taken out on purpose): they stay out
+  const out = new Set(r.pieces.filter(p => p.path[0] === 'warn' || p.line === 'Filter: 16 x 25 x 1').map(p => p.key));
+  const t = mergeImport(docs, at, none, { back: true, take: k => !out.has(k) });
+  const put = Object.fromEntries(t.puts.map(d => [d.id, d]));
+  assert.deepEqual(put.house, { ...here.house, contact: { name: 'The manager', phone: '555-0100', email: '' }, notes: 'Bins go out Tuesday night.' });
+  assert.deepEqual(put['water-heater'], { ...here['water-heater'], where: 'Basement', facts: [['Model', 'XE50T10'], ['', 'Drain valve at the bottom']] });
+  assert.deepEqual(mergeImport(docs, at, none, { back: true, take: () => false }).puts, [], 'nothing ticked, and something went back');
+  // an import file that isn't a copy fills in quietly, as before
+  const plain = mergeImport(docs, at, none);
+  assert.deepEqual([plain.pieces, plain.res.filled], [[], 2]);
+  assert.deepEqual(plain.puts.find(d => d.id === 'water-heater').facts, docs[1].facts);
+});
+
 test('a saved copy imported over a page here never brings back its sticker\'s days: a new sticker written since stays unlocked', () => {
   const here = { 'water-heater': { id: 'water-heater', name: 'Water heater', where: 'Basement', tagged: '2026-12-01', locked: null, spare: '2026-12-02', spareLocked: null } };
   const copy = { id: 'water-heater', name: 'Water heater', where: 'Basement', tagged: '2026-11-01', locked: '2026-11-02', spare: '2026-11-03', spareLocked: '2026-11-04' };

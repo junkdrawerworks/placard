@@ -594,9 +594,9 @@ export async function manualChecks({ browser, base, assert }) {
 }
 
 // Save a copy, beside Import: every page and the front page as a file Import reads back (stickers sent elsewhere stay out).
-// After mistakes (a Where line blanked, a page deleted, a locked page deleted with its sticker sent to the front page),
-// the copy imported fills the blank back in and offers both pages back, each ticked; brought back, the locked page takes
-// its address back from the front page.
+// After changes (a Where line blanked and a detail taken out, a page deleted, a locked page deleted with its sticker sent
+// to the front page), the copy imported offers both pages back, and the Where line and the detail under their page, each
+// ticked; the detail left unticked stays out, and the locked page brought back takes its address back from the front page.
 export async function copyChecks({ browser, base, assert }) {
   const { ctx, L, errors, page } = await phone(browser, base);
   await ctx.addInitScript(u => localStorage.setItem('placard.ledger', JSON.stringify({ url: u, key: 'k'.repeat(40) })), LEDGER);
@@ -617,6 +617,7 @@ export async function copyChecks({ browser, base, assert }) {
     await page.goto(base + '#water-shutoff');
     await page.click('text=Edit this page');
     await page.fill('#f-where', '');
+    await page.fill('#f-facts', 'Valve: 1" ball valve');
     await page.click('dialog[open] button[type=submit]');
     await page.waitForFunction(() => !document.querySelector('.where'));
     for (const [id, name] of [['air-handler-up', 'Air handler, upstairs'], ['water-heater', 'Water heater']]) {
@@ -634,16 +635,22 @@ export async function copyChecks({ browser, base, assert }) {
     // the copy imported
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('text=Import')]);
     await chooser.setFiles({ name: dl.suggestedFilename(), mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(copy)) });
-    const ask = page.getByRole('dialog', { name: 'Bring back 2 pages?' });
+    const ask = page.getByRole('dialog', { name: 'Bring back 4 things?' });
     await ask.waitFor();
-    assert.deepEqual(await ask.locator('.pick span').allTextContents(), ['Water heater', 'Air handler, upstairs']);
-    assert.deepEqual(await ask.locator('.pick input').evaluateAll(bs => bs.map(b => b.checked)), [true, true]);
+    assert.match(await ask.locator('form > div:not(.sheet-bar) > p').textContent(), /^These were deleted or taken out here since this copy was saved \(.+\)\. Untick any you took out on purpose\.$/);
+    assert.deepEqual(await ask.locator('.pick').evaluateAll(ls => ls.map(l => [l.closest('fieldset')?.querySelector('legend')?.textContent ?? '', l.querySelector('span').textContent, l.querySelector('input').checked])), [
+      ['', 'Water heater', true], ['', 'Air handler, upstairs', true],
+      ['Main water shutoff', 'Where it is: Basement, left of the pressure tank, at waist height.', true],
+      ['Main water shutoff', 'Also: The well pump has its own breaker, number 14', true]], 'the question doesn\'t list the pages and each thing taken out of a page, ticked');
+    assert.deepEqual(await ask.locator('.sheet-bar button').allTextContents(), ['Leave them out', 'Bring back']);
+    await ask.locator('.pick', { hasText: 'Also:' }).locator('input').uncheck();
     await ask.locator('button', { hasText: 'Bring back' }).click();
-    await page.waitForSelector('.toast.show >> text=Filled in 1, brought back 2.');
+    await page.waitForSelector('.toast.show >> text=Brought back 3; left out 1 you deleted.');
     const wh = await doc('water-heater');
     assert.deepEqual([wh.to, wh.name, wh.locked], [undefined, 'Water heater', '2026-11-20'], 'the locked page didn\'t come back whole');
     assert.equal((await doc('air-handler-up')).name, 'Air handler, upstairs');
     assert.equal((await doc('water-shutoff')).where, 'Basement, left of the pressure tank, at waist height.');
+    assert.deepEqual((await doc('water-shutoff')).facts, [['Valve', '1" ball valve']], 'the detail left unticked came back');
     assert.equal(await page.locator('.sent-on').count(), 0, 'the sticker is still listed as sent elsewhere');
     // and its sticker's address opens its own page again
     await page.goto(base + '#water-heater');

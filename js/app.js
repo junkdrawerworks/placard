@@ -657,27 +657,52 @@ async function addFromStarter() {
 // An import file ({ docs: [...] }, or a list of pages) only fills in (mergeImport): a new page is added, one here gets
 // what's blank in it and details it doesn't have, and a Where line, contact or detail typed here is never blanked or
 // replaced. A page deleted here stays deleted; one in the wrong shape is skipped and named. A copy from Save a copy
-// (copy: { app, saved }) is a way back after a mistake: the pages it has that were deleted here since are offered back,
-// each ticked, and one brought back is put whole (a page whose sticker was sent elsewhere takes its address back).
+// (copy: { app, saved }) is a way back after a mistake: the pages it has that were deleted here since, and the details,
+// contact fields and other fields taken out of pages here since, are offered back in one question, each ticked, so
+// what was taken out on purpose can stay out; a page brought back is put whole (a page whose sticker was sent elsewhere
+// takes its address back).
 function importFacts() {
   const input = h('input', { type: 'file', accept: '.json,application/json' });
   input.addEventListener('change', async () => {
     if (!ledger.synced('site')) { toast(STILL_LOADING, 'bad'); return; }
     await ledger.catchUp(['site']);
-    let merged, data;
+    let merged, data, docs;
+    const merge = take => mergeImport(docs, id => ledger.doc('site', id), id => ledger.gone('site', id) || sendsOn(ledger.doc('site', id)), { back: !!copyOf(data, 'placard'), take });
     try {
       data = JSON.parse(await input.files[0].text());
-      const docs = Array.isArray(data) ? data : data?.docs;
+      docs = Array.isArray(data) ? data : data?.docs;
       if (!Array.isArray(docs)) throw new Error('no pages');
-      merged = mergeImport(docs, id => ledger.doc('site', id), id => ledger.gone('site', id) || sendsOn(ledger.doc('site', id)), { back: copyOf(data, 'placard') });
+      merged = merge();
     } catch { toast('That file isn\'t a Placard import.', 'bad'); return; }
-    const back = merged.back.length ? await bringBack(merged.back.map(d => ({ key: d.id, label: d.id === 'house' ? 'The front page' : d.name })), copyOf(data, 'placard').saved, ['page', 'pages']) : [];
+    const ask = [...merged.back.map(d => ({ key: d.id, label: d.id === 'house' ? 'The front page' : d.name })), ...merged.pieces.map(pieceItem)];
+    const chosen = ask.length ? await bringBack(ask, copyOf(data, 'placard').saved, ['page', 'pages']) : [];
+    // the pieces go in as ticked, over the ledger's latest (a sync may have landed while the question was open)
+    if (merged.pieces.length) merged = merge(k => chosen.includes(k));
     for (const doc of merged.puts) ledger.put('site', doc);
-    for (const doc of merged.back) if (back.includes(doc.id)) ledger.put('site', doc);
+    const back = merged.back.filter(d => chosen.includes(d.id));
+    for (const doc of back) ledger.put('site', doc);
     fromLedger(); render();
-    toast(importSummary({ ...merged.res, back: back.length, gone: merged.res.gone + merged.back.length - back.length }, ['page', 'pages']), merged.res.skipped.length ? 'bad' : '');
+    const n = back.length + merged.pieces.filter(p => p.taken).length, offered = merged.back.length + merged.pieces.length;
+    toast(importSummary({ ...merged.res, back: n, gone: merged.res.gone + offered - n }, ['page', 'pages']), merged.res.skipped.length ? 'bad' : '');
   });
   input.click();
+}
+// A piece of a saved copy, as the question lists it, under its page: a detail line as it reads ('Model: XE50T10'), and
+// a field by its label in Edit ('Where it is: Basement').
+const FIELDS = { title: 'Title', intro: 'Welcome line', notes: 'Good to know', name: 'Name', where: 'Where it is', photo: 'Photo', kind: 'Group',
+  emergency: 'Show under "In an emergency"', summary: 'What it is', steps: 'What to do', care: 'Looking after it', task: 'A regular job', every: 'Every (months)',
+  lastDone: 'Last done', warn: 'Warning', manual: 'Link to the manual', order: 'Order on the page', call: 'Number on its card', numbers: 'Other numbers' };
+const CONTACT = { name: 'Who to call', phone: 'Phone', email: 'Email', note: 'When to call' };
+const shown = v => { const s = String(v).replace(/\s+/g, ' ').trim(); return s.length > 120 ? s.slice(0, 118).trimEnd() + '…' : s; };
+function pieceItem(p) {
+  const [field, sub] = p.path, page = ledger.doc('site', p.id);
+  const group = p.id === 'house' ? 'The front page' : page?.name || p.id;
+  const value = v => field === 'kind' ? KINDS.find(k => k[0] === v)?.[1] ?? v : field === 'lastDone' && isoDay(v) ? dayText(isoDay(v))
+    : field === 'call' ? numbers().find(n => n.id === v)?.name ?? v : field === 'numbers' && Array.isArray(v) ? v.map(n => n?.name).filter(Boolean).join(', ')
+      : typeof v === 'boolean' ? (v ? 'yes' : 'no') : v;
+  const label = p.line != null ? p.line
+    : field === 'contact' && sub ? `${CONTACT[sub] || sub}: ${shown(p.value)}` : `${FIELDS[field] || p.path.join(' ')}: ${shown(value(p.value))}`;
+  return { key: p.key, label, group, checked: p.ticked };
 }
 
 // A file from Save a copy says so: { copy: { app, saved }, docs }. Its copy part, or null for any other import file.
